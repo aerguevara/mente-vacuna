@@ -154,6 +154,41 @@ export function autoGroupAnswers(entries: AnswerEntry[]): AnswerGroup[] {
   return sortGroups(groups);
 }
 
+export function mergeMultipleGroups(
+  groups: AnswerGroup[],
+  groupIds: string[]
+): AnswerGroup[] {
+  const uniqueIds = Array.from(new Set(groupIds));
+  if (uniqueIds.length < 2) return groups;
+
+  const selected = uniqueIds
+    .map((id) => groups.find((g) => g.id === id))
+    .filter((g): g is AnswerGroup => Boolean(g));
+  if (selected.length < 2) return groups;
+
+  // Pick the largest selected group as the target label/id
+  selected.sort((a, b) => b.entries.length - a.entries.length);
+  const [target, ...rest] = selected;
+  const restIds = new Set(rest.map((g) => g.id));
+  const mergedEntries = [
+    ...target.entries,
+    ...rest.flatMap((g) => g.entries),
+  ];
+
+  const updated = groups
+    .filter((g) => !restIds.has(g.id))
+    .map((g) =>
+      g.id === target.id
+        ? {
+            ...g,
+            entries: mergedEntries,
+          }
+        : g
+    );
+
+  return sortGroups(updated);
+}
+
 /**
  * Merges sourceGroupId into targetGroupId.
  */
@@ -162,24 +197,7 @@ export function mergeGroups(
   sourceGroupId: string,
   targetGroupId: string
 ): AnswerGroup[] {
-  if (sourceGroupId === targetGroupId) return groups;
-
-  const source = groups.find((g) => g.id === sourceGroupId);
-  const target = groups.find((g) => g.id === targetGroupId);
-  if (!source || !target) return groups;
-
-  const updated = groups
-    .filter((g) => g.id !== sourceGroupId)
-    .map((g) =>
-      g.id === targetGroupId
-        ? {
-            ...g,
-            entries: [...g.entries, ...source.entries],
-          }
-        : g
-    );
-
-  return sortGroups(updated);
+  return mergeMultipleGroups(groups, [targetGroupId, sourceGroupId]);
 }
 
 /**

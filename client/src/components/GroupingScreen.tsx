@@ -1,12 +1,12 @@
-import { useState } from 'react';
-import { Scissors, RotateCcw, Check, Merge, Info } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Scissors, RotateCcw, Check, Merge, Info, Square, CheckSquare, X } from 'lucide-react';
 import type { ClientGameState } from '../../../shared/types';
 import { sfx } from '../lib/sound';
 
 interface GroupingScreenProps {
   gameState: ClientGameState;
   isHost: boolean;
-  onMergeGroups: (sourceGroupId: string, targetGroupId: string) => void;
+  onMergeGroups: (groupIds: string[]) => void;
   onSplitEntry: (groupId: string, playerId: string) => void;
   onResetGroups: () => void;
   onConfirmRound: () => void;
@@ -20,30 +20,33 @@ export function GroupingScreen({
   onResetGroups,
   onConfirmRound,
 }: GroupingScreenProps) {
-  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
+
+  // Prune selected IDs if groups change from server
+  useEffect(() => {
+    const validIds = new Set(gameState.groups.map((g) => g.id));
+    setSelectedGroupIds((prev) => prev.filter((id) => validIds.has(id)));
+  }, [gameState.groups]);
 
   const preview = gameState.previewOutcome;
 
-  const handleGroupTap = (groupId: string) => {
+  const toggleGroupSelection = (groupId: string) => {
     if (!isHost) return;
     sfx.playPop();
+    setSelectedGroupIds((prev) =>
+      prev.includes(groupId) ? prev.filter((id) => id !== groupId) : [...prev, groupId]
+    );
+  };
 
-    if (!selectedGroupId) {
-      setSelectedGroupId(groupId);
-      return;
-    }
-
-    if (selectedGroupId === groupId) {
-      setSelectedGroupId(null);
-      return;
-    }
-
-    onMergeGroups(selectedGroupId, groupId);
-    setSelectedGroupId(null);
+  const handleMergeSelected = () => {
+    if (selectedGroupIds.length < 2) return;
+    sfx.playPop();
+    onMergeGroups(selectedGroupIds);
+    setSelectedGroupIds([]);
   };
 
   return (
-    <div className="max-w-lg mx-auto px-4 py-5 space-y-4 pb-32 animate-pop-in">
+    <div className="max-w-lg mx-auto px-4 py-5 space-y-4 pb-36 animate-pop-in">
       {/* Question Header */}
       <section className="card-chunky p-4 bg-white text-center space-y-1">
         <p className="text-xs font-extrabold uppercase tracking-wider text-[#1A1A2E]/60">
@@ -58,22 +61,24 @@ export function GroupingScreen({
       {isHost ? (
         <div
           className={`p-3 rounded-2xl border-2 border-[#1A1A2E] text-xs font-bold flex items-center justify-between gap-2 transition ${
-            selectedGroupId ? 'bg-[#FACC15]' : 'bg-[#EFF6FF]'
+            selectedGroupIds.length > 0 ? 'bg-[#FEF08A]' : 'bg-[#EFF6FF]'
           }`}
         >
           <div className="flex items-center gap-2">
             <Merge className="w-4 h-4 shrink-0" />
             <span>
-              {selectedGroupId
-                ? 'Toca otro grupo para fusionarlos (o toca el mismo para cancelar).'
-                : 'Toca un grupo y luego otro para fusionar respuestas parecidas. Usa ✂️ para separar.'}
+              {selectedGroupIds.length === 0
+                ? 'Marca 2 o más respuestas que signifiquen lo mismo para fusionarlas en un solo grupo. Usa ✂️ para separar.'
+                : selectedGroupIds.length === 1
+                ? '1 seleccionada. Marca al menos 1 respuesta más para poder fusionarlas.'
+                : `${selectedGroupIds.length} respuestas seleccionadas. Pulsa "Fusionar" abajo para unirlas.`}
             </span>
           </div>
           <button
             type="button"
             onClick={() => {
               sfx.playPop();
-              setSelectedGroupId(null);
+              setSelectedGroupIds([]);
               onResetGroups();
             }}
             className="shrink-0 bg-white border-2 border-[#1A1A2E] rounded-xl px-2.5 py-1.5 flex items-center gap-1 hover:bg-gray-50"
@@ -86,7 +91,7 @@ export function GroupingScreen({
       ) : (
         <div className="p-3 rounded-2xl border-2 border-[#1A1A2E] bg-[#FFF5D6] text-xs font-bold flex items-center gap-2">
           <Info className="w-4 h-4 shrink-0" />
-          <span>El anfitrión está revisando si hay respuestas iguales para agrupar antes de puntuar.</span>
+          <span>El anfitrión está agrupando respuestas equivalentes antes de repartir puntos.</span>
         </div>
       )}
 
@@ -130,7 +135,7 @@ export function GroupingScreen({
           </div>
         ) : (
           gameState.groups.map((group) => {
-            const isSelected = selectedGroupId === group.id;
+            const isSelected = selectedGroupIds.includes(group.id);
             const isHerdWinner = preview?.winningGroupId === group.id;
             const isPinkCowGroup =
               preview?.pinkCowReason === 'assigned' &&
@@ -145,27 +150,38 @@ export function GroupingScreen({
             return (
               <div
                 key={group.id}
-                onClick={() => handleGroupTap(group.id)}
+                onClick={() => toggleGroupSelection(group.id)}
                 className={`card-chunky p-4 space-y-3 transition ${cardBg} ${
                   isHost ? 'cursor-pointer active:scale-[0.99]' : ''
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="font-display text-xl font-bold break-words">
-                        {group.label}
-                      </h3>
-                      {isHerdWinner && (
-                        <span className="text-[11px] font-extrabold uppercase bg-[#22C55E] text-[#1A1A2E] border border-[#1A1A2E] rounded-full px-2 py-0.5">
-                          +1 Rebaño
-                        </span>
-                      )}
-                      {isPinkCowGroup && (
-                        <span className="text-[11px] font-extrabold uppercase bg-[#FF4D8D] text-white border border-[#1A1A2E] rounded-full px-2 py-0.5">
-                          🐮 Vaca Rosa
-                        </span>
-                      )}
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    {isHost && (
+                      <span className="mt-0.5 shrink-0 text-[#1A1A2E]">
+                        {isSelected ? (
+                          <CheckSquare className="w-6 h-6 fill-[#FACC15]" />
+                        ) : (
+                          <Square className="w-6 h-6 opacity-40" />
+                        )}
+                      </span>
+                    )}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="font-display text-xl font-bold break-words">
+                          {group.label}
+                        </h3>
+                        {isHerdWinner && (
+                          <span className="text-[11px] font-extrabold uppercase bg-[#22C55E] text-[#1A1A2E] border border-[#1A1A2E] rounded-full px-2 py-0.5">
+                            +1 Rebaño
+                          </span>
+                        )}
+                        {isPinkCowGroup && (
+                          <span className="text-[11px] font-extrabold uppercase bg-[#FF4D8D] text-white border border-[#1A1A2E] rounded-full px-2 py-0.5">
+                            🐮 Vaca Rosa
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                   <span className="shrink-0 font-display font-bold text-base bg-white border-2 border-[#1A1A2E] rounded-xl px-2.5 py-0.5">
@@ -191,7 +207,7 @@ export function GroupingScreen({
                           onClick={(e) => {
                             e.stopPropagation();
                             sfx.playPop();
-                            setSelectedGroupId(null);
+                            setSelectedGroupIds([]);
                             onSplitEntry(group.id, entry.playerId);
                           }}
                           className="ml-1 p-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700"
@@ -210,21 +226,45 @@ export function GroupingScreen({
         )}
       </div>
 
-      {/* Host Confirm CTA */}
+      {/* Host Bottom Action Bar */}
       {isHost && (
         <div className="fixed bottom-0 inset-x-0 bg-[#FFFBF2]/95 backdrop-blur border-t-2 border-[#1A1A2E] p-3">
           <div className="max-w-lg mx-auto">
-            <button
-              type="button"
-              onClick={() => {
-                sfx.playPop();
-                onConfirmRound();
-              }}
-              className="w-full btn-chunky bg-[#22C55E] hover:bg-[#16A34A] text-[#1A1A2E] py-4 rounded-2xl font-display text-xl font-bold flex items-center justify-center gap-2"
-            >
-              <Check className="w-5 h-5 stroke-[3]" />
-              Confirmar y repartir puntos
-            </button>
+            {selectedGroupIds.length >= 2 ? (
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.playPop();
+                    setSelectedGroupIds([]);
+                  }}
+                  className="btn-chunky bg-white hover:bg-gray-50 px-4 py-3.5 rounded-2xl font-bold text-sm flex items-center gap-1"
+                >
+                  <X className="w-4 h-4" />
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={handleMergeSelected}
+                  className="flex-1 btn-chunky bg-[#FACC15] hover:bg-[#EAB308] text-[#1A1A2E] py-3.5 rounded-2xl font-display text-lg font-bold flex items-center justify-center gap-2"
+                >
+                  <Merge className="w-5 h-5" />
+                  Fusionar {selectedGroupIds.length} grupos
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  sfx.playPop();
+                  onConfirmRound();
+                }}
+                className="w-full btn-chunky bg-[#22C55E] hover:bg-[#16A34A] text-[#1A1A2E] py-4 rounded-2xl font-display text-xl font-bold flex items-center justify-center gap-2"
+              >
+                <Check className="w-5 h-5 stroke-[3]" />
+                Confirmar y repartir puntos
+              </button>
+            )}
           </div>
         </div>
       )}

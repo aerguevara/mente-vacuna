@@ -274,8 +274,8 @@ export default function App() {
             <GroupingScreen
               gameState={gameState}
               isHost={isHost}
-              onMergeGroups={(sourceGroupId, targetGroupId) =>
-                socket.emit('game:merge_groups', { sourceGroupId, targetGroupId })
+              onMergeGroups={(groupIds) =>
+                socket.emit('game:merge_groups', { groupIds })
               }
               onSplitEntry={(groupId, playerId) =>
                 socket.emit('game:split_entry', { groupId, playerId })

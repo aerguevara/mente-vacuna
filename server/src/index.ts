@@ -244,18 +244,21 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('game:merge_groups', (payload: { sourceGroupId: string; targetGroupId: string }) => {
-    try {
-      const room = roomManager.mergeAnswerGroups(
-        socket.id,
-        payload?.sourceGroupId ?? '',
-        payload?.targetGroupId ?? ''
-      );
-      broadcastRoomState(room);
-    } catch (err) {
-      sendError(err);
+  socket.on(
+    'game:merge_groups',
+    (payload: { groupIds?: string[]; sourceGroupId?: string; targetGroupId?: string }) => {
+      try {
+        const ids =
+          Array.isArray(payload?.groupIds) && payload.groupIds.length >= 2
+            ? payload.groupIds
+            : [payload?.targetGroupId ?? '', payload?.sourceGroupId ?? ''].filter(Boolean);
+        const room = roomManager.mergeMultipleAnswerGroups(socket.id, ids);
+        broadcastRoomState(room);
+      } catch (err) {
+        sendError(err);
+      }
     }
-  });
+  );
 
   socket.on('game:split_entry', (payload: { groupId: string; playerId: string }) => {
     try {

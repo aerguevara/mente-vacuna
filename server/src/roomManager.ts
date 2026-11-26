@@ -15,6 +15,7 @@ import {
   autoGroupAnswers,
   evaluateRound,
   mergeGroups,
+  mergeMultipleGroups,
   splitEntryFromGroup,
 } from './gameEngine.js';
 
@@ -602,11 +603,15 @@ export class RoomManager {
   }
 
   mergeAnswerGroups(hostSocketId: string, sourceGroupId: string, targetGroupId: string): ServerRoom {
+    return this.mergeMultipleAnswerGroups(hostSocketId, [targetGroupId, sourceGroupId]);
+  }
+
+  mergeMultipleAnswerGroups(hostSocketId: string, groupIds: string[]): ServerRoom {
     const { room, player } = this.requirePlayer(hostSocketId);
     if (!player.isHost) throw new Error('Solo el anfitrión puede unir grupos.');
     if (room.phase !== 'GROUPING') throw new Error('No estás en la fase de agrupación.');
 
-    room.groups = mergeGroups(room.groups, sourceGroupId, targetGroupId);
+    room.groups = mergeMultipleGroups(room.groups, groupIds);
     room.lastActivityAt = Date.now();
     return room;
   }
