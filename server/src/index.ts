@@ -84,38 +84,73 @@ io.on('connection', (socket) => {
     socket.emit('room:error', { message });
   };
 
-  socket.on('room:create', (payload: { name: string; avatar: string }) => {
-    try {
-      const { room, player } = roomManager.createRoom(socket.id, payload?.name ?? '', payload?.avatar ?? '🐮');
-      socket.emit('room:session', {
-        roomCode: room.code,
-        playerId: player.id,
-        playerToken: player.token,
+  const notifyRoomClosed = (socketIds: string[]) => {
+    for (const sid of socketIds) {
+      io.to(sid).emit('room:closed', {
+        message: 'El anfitrión ha cerrado la sala. Ya puedes unirte a otra.',
       });
-      broadcastRoomState(room);
-    } catch (err) {
-      sendError(err);
     }
-  });
+  };
 
-  socket.on('room:join', (payload: { roomCode: string; name: string; avatar: string }) => {
-    try {
-      const { room, player } = roomManager.joinRoom(
-        socket.id,
-        payload?.roomCode ?? '',
-        payload?.name ?? '',
-        payload?.avatar ?? '🐮'
-      );
-      socket.emit('room:session', {
-        roomCode: room.code,
-        playerId: player.id,
-        playerToken: player.token,
-      });
-      broadcastRoomState(room);
-    } catch (err) {
-      sendError(err);
+  socket.on(
+    'room:create',
+    (payload: {
+      name: string;
+      avatar: string;
+      previousSession?: { roomCode?: string; playerToken?: string };
+    }) => {
+      try {
+        const { room, player, previousUpdatedRoom, closedSocketIds } = roomManager.createRoom(
+          socket.id,
+          payload?.name ?? '',
+          payload?.avatar ?? '🐮',
+          payload?.previousSession
+        );
+        notifyRoomClosed(closedSocketIds);
+        if (previousUpdatedRoom) broadcastRoomState(previousUpdatedRoom);
+
+        socket.emit('room:session', {
+          roomCode: room.code,
+          playerId: player.id,
+          playerToken: player.token,
+        });
+        broadcastRoomState(room);
+      } catch (err) {
+        sendError(err);
+      }
     }
-  });
+  );
+
+  socket.on(
+    'room:join',
+    (payload: {
+      roomCode: string;
+      name: string;
+      avatar: string;
+      previousSession?: { roomCode?: string; playerToken?: string };
+    }) => {
+      try {
+        const { room, player, previousUpdatedRoom, closedSocketIds } = roomManager.joinRoom(
+          socket.id,
+          payload?.roomCode ?? '',
+          payload?.name ?? '',
+          payload?.avatar ?? '🐮',
+          payload?.previousSession
+        );
+        notifyRoomClosed(closedSocketIds);
+        if (previousUpdatedRoom) broadcastRoomState(previousUpdatedRoom);
+
+        socket.emit('room:session', {
+          roomCode: room.code,
+          playerId: player.id,
+          playerToken: player.token,
+        });
+        broadcastRoomState(room);
+      } catch (err) {
+        sendError(err);
+      }
+    }
+  );
 
   socket.on('room:rejoin', (payload: { roomCode: string; playerToken: string }) => {
     try {
@@ -136,8 +171,9 @@ io.on('connection', (socket) => {
   });
 
   socket.on('room:leave', () => {
-    const room = roomManager.leaveRoom(socket.id);
-    if (room) broadcastRoomState(room);
+    const { updatedRoom, closedSocketIds } = roomManager.leaveRoom(socket.id);
+    notifyRoomClosed(closedSocketIds);
+    if (updatedRoom) broadcastRoomState(updatedRoom);
   });
 
   socket.on('room:kick', (payload: { playerId: string }) => {

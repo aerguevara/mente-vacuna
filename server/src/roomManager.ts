@@ -86,9 +86,90 @@ export class RoomManager {
     };
   }
 
-  createRoom(socketId: string, name: string, avatar: string): { room: ServerRoom; player: ServerPlayer } {
+  private closeRoomInternal(room: ServerRoom, excludeSocketId?: string): string[] {
+    const affectedSocketIds: string[] = [];
+    for (const p of room.players) {
+      if (p.socketId) {
+        this.socketToSession.delete(p.socketId);
+        if (p.connected && p.socketId !== excludeSocketId) {
+          affectedSocketIds.push(p.socketId);
+        }
+      }
+    }
+    this.rooms.delete(room.code);
+    return affectedSocketIds;
+  }
+
+  private detachPreviousSession(
+    socketId: string,
+    previousRoomCode?: string,
+    previousPlayerToken?: string
+  ): { updatedRoom: ServerRoom | null; closedSocketIds: string[] } {
+    // 1. Check active socket session first
+    const activeSession = this.socketToSession.get(socketId);
+    if (activeSession) {
+      this.socketToSession.delete(socketId);
+      const prevRoom = this.rooms.get(activeSession.roomCode);
+      if (prevRoom) {
+        const prevPlayer = prevRoom.players.find((p) => p.id === activeSession.playerId);
+        if (prevPlayer?.isHost) {
+          return {
+            updatedRoom: null,
+            closedSocketIds: this.closeRoomInternal(prevRoom, socketId),
+          };
+        }
+        return {
+          updatedRoom: this.removePlayerInternal(prevRoom, activeSession.playerId),
+          closedSocketIds: [],
+        };
+      }
+    }
+
+    // 2. Fallback: check previous stored session token (e.g. host reloaded/opened new tab)
+    if (previousRoomCode && previousPlayerToken) {
+      const prevRoom = this.rooms.get(previousRoomCode.trim().toUpperCase());
+      if (prevRoom) {
+        const prevPlayer = prevRoom.players.find((p) => p.token === previousPlayerToken);
+        if (prevPlayer) {
+          if (prevPlayer.isHost) {
+            return {
+              updatedRoom: null,
+              closedSocketIds: this.closeRoomInternal(prevRoom, socketId),
+            };
+          }
+          if (prevPlayer.socketId) {
+            this.socketToSession.delete(prevPlayer.socketId);
+          }
+          return {
+            updatedRoom: this.removePlayerInternal(prevRoom, prevPlayer.id),
+            closedSocketIds: [],
+          };
+        }
+      }
+    }
+
+    return { updatedRoom: null, closedSocketIds: [] };
+  }
+
+  createRoom(
+    socketId: string,
+    name: string,
+    avatar: string,
+    previousSession?: { roomCode?: string; playerToken?: string }
+  ): {
+    room: ServerRoom;
+    player: ServerPlayer;
+    previousUpdatedRoom: ServerRoom | null;
+    closedSocketIds: string[];
+  } {
     const cleanName = name.trim().slice(0, 20);
     if (!cleanName) throw new Error('Escribe tu nombre para crear la sala.');
+
+    const { updatedRoom: previousUpdatedRoom, closedSocketIds } = this.detachPreviousSession(
+      socketId,
+      previousSession?.roomCode,
+      previousSession?.playerToken
+    );
 
     const code = this.generateRoomCode();
     const player: ServerPlayer = {
@@ -125,15 +206,21 @@ export class RoomManager {
 
     this.rooms.set(code, room);
     this.socketToSession.set(socketId, { roomCode: code, playerId: player.id });
-    return { room, player };
+    return { room, player, previousUpdatedRoom, closedSocketIds };
   }
 
   joinRoom(
     socketId: string,
     rawCode: string,
     name: string,
-    avatar: string
-  ): { room: ServerRoom; player: ServerPlayer } {
+    avatar: string,
+    previousSession?: { roomCode?: string; playerToken?: string }
+  ): {
+    room: ServerRoom;
+    player: ServerPlayer;
+    previousUpdatedRoom: ServerRoom | null;
+    closedSocketIds: string[];
+  } {
     const code = rawCode.trim().toUpperCase();
     const room = this.rooms.get(code);
     if (!room) throw new Error(`No existe ninguna sala con el código "${code}".`);
@@ -152,6 +239,12 @@ export class RoomManager {
       throw new Error(`Ya hay alguien llamado "${cleanName}" en la sala. Elige otro nombre.`);
     }
 
+    const { updatedRoom: previousUpdatedRoom, closedSocketIds } = this.detachPreviousSession(
+      socketId,
+      previousSession?.roomCode,
+      previousSession?.playerToken
+    );
+
     const player: ServerPlayer = {
       id: this.generateId('pl'),
       token: this.generateId('tok'),
@@ -169,7 +262,7 @@ export class RoomManager {
     room.players.push(player);
     room.lastActivityAt = Date.now();
     this.socketToSession.set(socketId, { roomCode: code, playerId: player.id });
-    return { room, player };
+    return { room, player, previousUpdatedRoom, closedSocketIds };
   }
 
   rejoinRoom(
@@ -216,15 +309,26 @@ export class RoomManager {
     return room;
   }
 
-  leaveRoom(socketId: string): ServerRoom | null {
+  leaveRoom(socketId: string): { updatedRoom: ServerRoom | null; closedSocketIds: string[] } {
     const session = this.socketToSession.get(socketId);
-    if (!session) return null;
+    if (!session) return { updatedRoom: null, closedSocketIds: [] };
     this.socketToSession.delete(socketId);
 
     const room = this.rooms.get(session.roomCode);
-    if (!room) return null;
+    if (!room) return { updatedRoom: null, closedSocketIds: [] };
 
-    return this.removePlayerInternal(room, session.playerId);
+    const player = room.players.find((p) => p.id === session.playerId);
+    if (player?.isHost) {
+      return {
+        updatedRoom: null,
+        closedSocketIds: this.closeRoomInternal(room, socketId),
+      };
+    }
+
+    return {
+      updatedRoom: this.removePlayerInternal(room, session.playerId),
+      closedSocketIds: [],
+    };
   }
 
   kickPlayer(hostSocketId: string, targetPlayerId: string): { room: ServerRoom; kickedSocketId: string | null } {

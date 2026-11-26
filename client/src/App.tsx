@@ -46,12 +46,15 @@ export default function App() {
 
     const attemptRejoin = () => {
       const saved = loadSession();
-      if (saved) {
-        socket.emit('room:rejoin', {
-          roomCode: saved.roomCode,
-          playerToken: saved.playerToken,
-        });
+      if (!saved) return;
+      // If user opened a direct invite link for a different room, don't force them back to the old one
+      if (initialUrlCode.current && saved.roomCode !== initialUrlCode.current) {
+        return;
       }
+      socket.emit('room:rejoin', {
+        roomCode: saved.roomCode,
+        playerToken: saved.playerToken,
+      });
     };
 
     const onConnect = () => {
@@ -105,7 +108,17 @@ export default function App() {
       setSession(null);
       setGameState(null);
       setDrawerOpen(false);
+      prevPhaseRef.current = null;
       showError(payload.message || 'Has sido expulsado de la sala.');
+    };
+
+    const onRoomClosed = (payload: ErrorPayload) => {
+      clearSession();
+      setSession(null);
+      setGameState(null);
+      setDrawerOpen(false);
+      prevPhaseRef.current = null;
+      showError(payload.message || 'El anfitrión ha cerrado la sala.');
     };
 
     socket.on('connect', onConnect);
@@ -114,6 +127,7 @@ export default function App() {
     socket.on('room:state', onState);
     socket.on('room:error', onError);
     socket.on('room:kicked', onKicked);
+    socket.on('room:closed', onRoomClosed);
 
     if (socket.connected) {
       attemptRejoin();
@@ -138,6 +152,7 @@ export default function App() {
       socket.off('room:state', onState);
       socket.off('room:error', onError);
       socket.off('room:kicked', onKicked);
+      socket.off('room:closed', onRoomClosed);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, []);
@@ -146,12 +161,27 @@ export default function App() {
 
   const handleCreateRoom = (name: string, avatar: string) => {
     setConnecting(true);
-    socket.emit('room:create', { name, avatar });
+    const prev = loadSession();
+    socket.emit('room:create', {
+      name,
+      avatar,
+      previousSession: prev
+        ? { roomCode: prev.roomCode, playerToken: prev.playerToken }
+        : undefined,
+    });
   };
 
   const handleJoinRoom = (roomCode: string, name: string, avatar: string) => {
     setConnecting(true);
-    socket.emit('room:join', { roomCode, name, avatar });
+    const prev = loadSession();
+    socket.emit('room:join', {
+      roomCode,
+      name,
+      avatar,
+      previousSession: prev
+        ? { roomCode: prev.roomCode, playerToken: prev.playerToken }
+        : undefined,
+    });
   };
 
   const handleLeaveRoom = () => {
