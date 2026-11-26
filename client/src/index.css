@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    background-color: #FFFBF2;
+    background-image: radial-gradient(#E8DFCA 1.2px, transparent 1.2px);
+    background-size: 22px 22px;
+    color: #1A1A2E;
+    overscroll-behavior-y: none;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Fredoka', 'Plus Jakarta Sans', sans-serif;
+  }
+}
+
+.card-chunky {
+  background: #FFFFFF;
+  border: 2.5px solid #1A1A2E;
+  box-shadow: 4px 4px 0px #1A1A2E;
+  border-radius: 1.25rem;
+}
+
+.btn-chunky {
+  border: 2.5px solid #1A1A2E;
+  box-shadow: 3px 3px 0px #1A1A2E;
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
+}
+
+.btn-chunky:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0px #1A1A2E;
+}
+
+.btn-chunky:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@keyframes cow-wiggle {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  20% { transform: rotate(-10deg) scale(1.12); }
+  40% { transform: rotate(10deg) scale(1.12); }
+  60% { transform: rotate(-6deg) scale(1.06); }
+  80% { transform: rotate(6deg) scale(1.06); }
+}
+
+.animate-cow-wiggle {
+  animation: cow-wiggle 0.8s ease-in-out;
+}
+
+@keyframes pop-in {
+  0% { opacity: 0; transform: scale(0.92) translateY(8px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.animate-pop-in {
+  animation: pop-in 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}

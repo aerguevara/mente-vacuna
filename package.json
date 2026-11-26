@@ -1,0 +1,16 @@
+{
+  "name": "mente-vacuna",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Juego web multijugador en tiempo real inspirado en Mente Vacuna (Herd Mentality)",
+  "scripts": {
+    "install:all": "npm install && npm --prefix server install && npm --prefix client install",
+    "dev": "concurrently -n SERVER,CLIENT -c cyan,magenta \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "build": "npm --prefix client run build && npm --prefix server run build",
+    "start": "npm --prefix server run start",
+    "test": "npm --prefix server run test"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
