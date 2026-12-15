@@ -6,7 +6,7 @@ Aplicación web multijugador mobile-first inspirada en **Mente Vacuna (Herd Ment
 - **Estilo Jackbox Games**: Código de sala de 4 letras, código QR escaneable y botón de copiar enlace directo (`/?room=XXXX`).
 - **Agrupación inteligente + control manual**: Agrupa automáticamente respuestas equivalentes (ignorando mayúsculas, tildes, artículos iniciales, plurales y pequeños errores tipográficos) y permite al anfitrión **fusionar o separar grupos con un toque** antes de confirmar puntos.
 - **Reglas oficiales completas**: Puntos del Rebaño (+1), gestión de empates, **Vaca Rosa** (bloquea la victoria hasta que otro jugador dé la única respuesta distinta) y victoria inmediata al librarse de ella con los puntos objetivo.
-- **158 preguntas en español** repartidas en 6 categorías, sin repeticiones dentro de la misma partida.
+- **240 preguntas nuevas y graciosas en español** repartidas en 6 categorías (40 por categoría), sin repeticiones dentro de la misma partida.
 - **Modo Fiesta**: Cada jugador puede escribir 1 o 2 preguntas secretas propias antes de empezar, que se mezclan en el mazo.
 - **Resiliencia móvil**: Reconexión automática al recargar o desbloquear la pantalla mediante token persistido en `localStorage`.
 - **Efectos de sonido sintetizados**: Mugido de vaca al recibir la Vaca Rosa, sonidos de puntos y fanfarria de podio (con botón para silenciar).

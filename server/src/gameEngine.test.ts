@@ -8,7 +8,8 @@ import {
   splitEntryFromGroup,
   evaluateRound,
 } from './gameEngine.ts';
-import type { AnswerEntry } from '../../shared/types.ts';
+import { QUESTION_BANK } from './questions.ts';
+import { ALL_CATEGORIES, type AnswerEntry } from '../../shared/types.ts';
 
 function makeEntry(id: string, answer: string): AnswerEntry {
   return {
@@ -141,4 +142,35 @@ test('evaluateRound blocks victory when holding Pink Cow, and triggers immediate
   assert.equal(outcome2.pinkCowRecipientId, 'p4');
   assert.equal(outcome2.pinkCowChanged, true);
   assert.deepEqual(outcome2.winnerIds, ['p1']);
+});
+
+test('QUESTION_BANK has 240 unique, valid questions balanced across all categories', () => {
+  assert.equal(QUESTION_BANK.length, 240);
+
+  const ids = new Set<string>();
+  const normalizedTexts = new Set<string>();
+  const validCategories = new Set(ALL_CATEGORIES.map((c) => c.id));
+  const countsByCategory = new Map<string, number>();
+
+  for (const q of QUESTION_BANK) {
+    assert.ok(q.id.trim().length > 0, 'Question id must be non-empty');
+    assert.ok(!ids.has(q.id), `Duplicate question id: ${q.id}`);
+    ids.add(q.id);
+
+    assert.ok(q.text.trim().length >= 10, `Question text too short: ${q.text}`);
+    const normText = normalizeAnswer(q.text);
+    assert.ok(!normalizedTexts.has(normText), `Duplicate question text: ${q.text}`);
+    normalizedTexts.add(normText);
+
+    assert.ok(validCategories.has(q.category as never), `Invalid category: ${q.category}`);
+    countsByCategory.set(q.category, (countsByCategory.get(q.category) ?? 0) + 1);
+  }
+
+  for (const cat of ALL_CATEGORIES) {
+    assert.equal(
+      countsByCategory.get(cat.id),
+      40,
+      `Expected 40 questions in category "${cat.id}", got ${countsByCategory.get(cat.id)}`
+    );
+  }
 });
