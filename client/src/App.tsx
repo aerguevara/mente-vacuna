@@ -7,6 +7,7 @@ import type {
 } from '../../shared/types';
 import { clearSession, getSocket, loadSession, saveSession } from './lib/socket';
 import { sfx } from './lib/sound';
+import { trackEvent } from './lib/analytics';
 import { HomeScreen } from './components/HomeScreen';
 import { LobbyScreen } from './components/LobbyScreen';
 import { CustomQuestionsScreen } from './components/CustomQuestionsScreen';
@@ -33,6 +34,8 @@ export default function App() {
 
   const initialUrlCode = useRef(getRoomCodeFromUrl());
   const prevPhaseRef = useRef<string | null>(null);
+  const sessionRef = useRef<JoinSessionPayload | null>(session);
+  const pendingActionRef = useRef<'create' | 'join' | null>(null);
 
   const showError = (msg: string) => {
     setErrorMsg(msg);
@@ -63,8 +66,15 @@ export default function App() {
 
     const onSession = (payload: JoinSessionPayload) => {
       saveSession(payload);
+      sessionRef.current = payload;
       setSession(payload);
       setConnecting(false);
+      if (pendingActionRef.current === 'create') {
+        trackEvent('room-created');
+      } else if (pendingActionRef.current === 'join') {
+        trackEvent('room-joined', { viaLink: Boolean(initialUrlCode.current) });
+      }
+      pendingActionRef.current = null;
       // Clean URL param once joined
       if (window.location.search.includes('room=')) {
         window.history.replaceState({}, '', window.location.pathname);
@@ -73,6 +83,8 @@ export default function App() {
 
     const onSessionExpired = () => {
       clearSession();
+      sessionRef.current = null;
+      pendingActionRef.current = null;
       setSession(null);
       setGameState(null);
       setConnecting(false);
@@ -82,7 +94,7 @@ export default function App() {
       setGameState(nextState);
       setConnecting(false);
 
-      // Sound effects on phase transitions
+      // Sound effects & analytics on phase transitions
       const prevPhase = prevPhaseRef.current;
       if (prevPhase !== nextState.phase) {
         if (nextState.phase === 'ROUND_RESULTS' && nextState.lastOutcome) {
@@ -93,18 +105,32 @@ export default function App() {
           }
         } else if (nextState.phase === 'GAME_OVER') {
           sfx.playFanfare();
+          const currentPlayerId = sessionRef.current?.playerId;
+          const isCurrentHost = nextState.players.some(
+            (p) => p.id === currentPlayerId && p.isHost
+          );
+          if (isCurrentHost) {
+            trackEvent('game-finished', {
+              rounds: nextState.roundNumber,
+              players: nextState.players.length,
+              partyMode: nextState.settings.partyMode,
+            });
+          }
         }
         prevPhaseRef.current = nextState.phase;
       }
     };
 
     const onError = (payload: ErrorPayload) => {
+      pendingActionRef.current = null;
       setConnecting(false);
       showError(payload.message);
     };
 
     const onKicked = (payload: ErrorPayload) => {
       clearSession();
+      sessionRef.current = null;
+      pendingActionRef.current = null;
       setSession(null);
       setGameState(null);
       setDrawerOpen(false);
@@ -114,6 +140,8 @@ export default function App() {
 
     const onRoomClosed = (payload: ErrorPayload) => {
       clearSession();
+      sessionRef.current = null;
+      pendingActionRef.current = null;
       setSession(null);
       setGameState(null);
       setDrawerOpen(false);
@@ -161,6 +189,7 @@ export default function App() {
 
   const handleCreateRoom = (name: string, avatar: string) => {
     setConnecting(true);
+    pendingActionRef.current = 'create';
     const prev = loadSession();
     socket.emit('room:create', {
       name,
@@ -173,6 +202,7 @@ export default function App() {
 
   const handleJoinRoom = (roomCode: string, name: string, avatar: string) => {
     setConnecting(true);
+    pendingActionRef.current = 'join';
     const prev = loadSession();
     socket.emit('room:join', {
       roomCode,
@@ -187,6 +217,8 @@ export default function App() {
   const handleLeaveRoom = () => {
     socket.emit('room:leave');
     clearSession();
+    sessionRef.current = null;
+    pendingActionRef.current = null;
     setSession(null);
     setGameState(null);
     setDrawerOpen(false);
@@ -244,7 +276,14 @@ export default function App() {
               onUpdateSettings={(partial: Partial<RoomSettings>) =>
                 socket.emit('room:settings', partial)
               }
-              onStartGame={() => socket.emit('game:start')}
+              onStartGame={() => {
+                trackEvent('game-started', {
+                  players: gameState.players.length,
+                  partyMode: gameState.settings.partyMode,
+                  targetScore: gameState.settings.targetScore,
+                });
+                socket.emit('game:start');
+              }}
             />
           )}
 
@@ -281,7 +320,13 @@ export default function App() {
                 socket.emit('game:split_entry', { groupId, playerId })
               }
               onResetGroups={() => socket.emit('game:reset_groups')}
-              onConfirmRound={() => socket.emit('game:confirm_round')}
+              onConfirmRound={() => {
+                trackEvent('round-completed', {
+                  round: gameState.roundNumber,
+                  players: gameState.players.length,
+                });
+                socket.emit('game:confirm_round');
+              }}
             />
           )}
 
@@ -298,7 +343,10 @@ export default function App() {
             <GameOverScreen
               gameState={gameState}
               isHost={isHost}
-              onRestart={(backToLobby) => socket.emit('game:restart', { backToLobby })}
+              onRestart={(backToLobby) => {
+                trackEvent('game-restarted', { backToLobby });
+                socket.emit('game:restart', { backToLobby });
+              }}
             />
           )}
         </>
